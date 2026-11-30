@@ -1,11 +1,9 @@
-from tokenize import Token
-
 from django.contrib.auth import authenticate
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-
+from rest_framework.authtoken.models import Token # Corrección, no era tokenize
 
 @api_view(['POST'])
 @permission_classes([AllowAny]) # permito acceso a cualquiera (sin auth)
@@ -47,4 +45,8 @@ def login(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def logout(request):
-    pass
+    # Borrar el token y forzar cierre de sesión
+    request.user.auth_token.delete()
+    return Response({
+        "message": "Usuario ha cerrado sesión correctamente"
+    }, status=status.HTTP_202_ACCEPTED)
