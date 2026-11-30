@@ -31,11 +31,15 @@ def listar_libros(request):
 def modificar_libro(request, id):
     try:
         libro_obtenido = Libro.objects.get(id=id)
-        serializado = LibroSerializer(libro_obtenido, data=request.data)
+        # partial=True permite enviar solo los campos que se desean modificar (propio de PATCH)
+        serializado = LibroSerializer(libro_obtenido, data=request.data, partial=True)
 
         if serializado.is_valid():
             serializado.save()
             return Response(serializado.data, status=status.HTTP_200_OK)
+
+        # si los datos no son válidos, se informan los errores al cliente
+        return Response(serializado.errors, status=status.HTTP_400_BAD_REQUEST)
 
     except Libro.DoesNotExist: # Except si es que libro no existe
         return Response(status=status.HTTP_404_NOT_FOUND)
