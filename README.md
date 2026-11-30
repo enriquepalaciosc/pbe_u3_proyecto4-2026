@@ -21,15 +21,16 @@ Implementa una API REST sencilla para gestionar **libros** y **autores**, proteg
 3. [Estructura del proyecto](#-estructura-del-proyecto)
 4. [Modelos: Autor y Libro](#-modelos-autor-y-libro)
 5. [Configuración clave en `settings.py`](#-configuración-clave-en-settingspy)
-6. [Entorno virtual (venv) en Windows](#-entorno-virtual-venv-en-windows)
-7. [Instalación y puesta en marcha](#-instalación-y-puesta-en-marcha)
-8. [Creación de usuarios y panel `admin/`](#-creación-de-usuarios-y-panel-admin)
-9. [Autenticación: login y logout con token](#-autenticación-login-y-logout-con-token)
-10. [Decoradores y su importancia](#-decoradores-y-su-importancia)
-11. [Endpoints de la API](#-endpoints-de-la-api)
-12. [Probando la API](#-probando-la-api)
-13. [Errores comunes](#-errores-comunes)
-14. [Nota de seguridad](#️-nota-de-seguridad)
+6. [MariaDB portable en Windows (sin permisos de administrador)](#-mariadb-portable-en-windows-sin-permisos-de-administrador)
+7. [Entorno virtual (venv) en Windows](#-entorno-virtual-venv-en-windows)
+8. [Instalación y puesta en marcha](#-instalación-y-puesta-en-marcha)
+9. [Creación de usuarios y panel `admin/`](#-creación-de-usuarios-y-panel-admin)
+10. [Autenticación: login y logout con token](#-autenticación-login-y-logout-con-token)
+11. [Decoradores y su importancia](#-decoradores-y-su-importancia)
+12. [Endpoints de la API](#-endpoints-de-la-api)
+13. [Probando la API](#-probando-la-api)
+14. [Errores comunes](#-errores-comunes)
+15. [Nota de seguridad](#️-nota-de-seguridad)
 
 ---
 
@@ -52,7 +53,8 @@ Implementa una API REST sencilla para gestionar **libros** y **autores**, proteg
 | Django 6.1.3 | Framework web |
 | Django REST Framework 3.18.3 | Construcción de la API |
 | `rest_framework.authtoken` | Autenticación por token |
-| MariaDB (vía XAMPP / Laragon / instalación local) | Base de datos |
+| MariaDB 12.3.2 (ZIP portable, ejecutado desde `E:`) | Base de datos |
+| DBeaver / HeidiSQL / VS Code / PyCharm (a elección) | Cliente para administrar la base de datos |
 | `mysqlclient` 2.3.2 | Conector entre Django y MariaDB |
 
 Las versiones exactas utilizadas en el equipo de clases están en [`requirements.txt`](requirements.txt).
@@ -161,7 +163,8 @@ DATABASES = {
 **Puntos a considerar:**
 
 - La base de datos **debe crearse antes** en MariaDB (Django crea las tablas, no la base de datos).
-- El servicio de MariaDB debe estar **encendido** (por ejemplo, desde XAMPP).
+- El servidor `mariadbd` debe estar **corriendo** (ver [MariaDB portable en Windows](#-mariadb-portable-en-windows-sin-permisos-de-administrador)).
+- La versión de MariaDB debe ser **compatible con Django**: Django 5.0 en adelante ya no soporta MariaDB 10.4, que es la que trae XAMPP.
 - Se necesita instalar el conector `mysqlclient`.
 - Usuario `root` sin contraseña es aceptable **solo en desarrollo local**.
 
@@ -180,6 +183,89 @@ REST_FRAMEWORK = {
 
 - `TokenAuthentication`: DRF buscará el header `Authorization: Token <clave>` en cada petición para identificar al usuario.
 - `IsAuthenticated`: por defecto, **todas** las vistas exigen usuario autenticado. Las vistas que deben ser públicas (como el login) lo indican explícitamente con `AllowAny`.
+
+---
+
+## 🐬 MariaDB portable en Windows (sin permisos de administrador)
+
+### ¿Por qué no usamos XAMPP?
+
+- **Versión incompatible:** XAMPP incluye **MariaDB 10.4**, que dejó de ser soportada por Django a partir de la **versión 5.0**. Con Django 6.1 aparece un error como `NotSupportedError: MariaDB 10.x or later is required (found 10.4.x)` al ejecutar `migrate`.
+- **Equipos del laboratorio:** el disco `C:` está protegido con **Deep Freeze** (todo lo que se guarde ahí se pierde al reiniciar) y no contamos con **permisos de administrador**, por lo que no podemos instalar MariaDB como servicio de Windows.
+
+**Solución:** usar la versión **ZIP (portable)** de MariaDB, descomprimida y con sus datos en el disco `E:`, que no está congelado. Así cada estudiante conserva sus bases de datos entre clases.
+
+> En clases partimos con **MariaDB 12.3.2**. Cualquier versión actual descargada desde el sitio oficial funciona de la misma forma.
+
+### 1. Descargar el ZIP oficial
+
+1. Ir a [mariadb.org/download](https://mariadb.org/download/).
+2. Elegir la versión, sistema operativo **Windows**, arquitectura **x86_64** y paquete **ZIP file** (no el instalador `.msi`).
+3. Descomprimir en `E:`, por ejemplo:
+
+```
+E:\mariadb-12.3.2-winx64\
+├── bin\        # mariadbd.exe, mariadb.exe, mariadb-install-db.exe, mariadb-admin.exe...
+├── include\
+├── lib\
+└── share\
+```
+
+### 2. Inicializar el directorio de datos (solo la primera vez)
+
+Desde una terminal (CMD o PowerShell) en la carpeta de MariaDB:
+
+```powershell
+cd E:\mariadb-12.3.2-winx64
+bin\mariadb-install-db.exe --datadir=E:\mariadb-12.3.2-winx64\data
+```
+
+Esto crea la carpeta `data\` con las bases de datos del sistema y un archivo `my.ini` de configuración. El usuario `root` queda **sin contraseña**, que es lo que espera `settings.py` en este proyecto.
+
+> ⚠️ **No** ejecutar `mariadb-install-db` otra vez sobre una carpeta `data\` existente. Este paso se hace **una sola vez**.
+
+### 3. Levantar el servidor (cada clase)
+
+Abrir una terminal y **dejarla abierta** mientras se trabaja:
+
+```powershell
+cd E:\mariadb-12.3.2-winx64
+bin\mariadbd.exe --defaults-file=E:\mariadb-12.3.2-winx64\data\my.ini --console
+```
+
+- `--console` muestra los mensajes del servidor en la terminal.
+- Cuando aparezca `ready for connections`, el servidor está escuchando en `localhost:3306`.
+- Si se cierra esa terminal, se detiene el servidor y Django no podrá conectarse.
+
+### 4. Detener el servidor correctamente
+
+Al terminar la clase, desde **otra** terminal:
+
+```powershell
+E:\mariadb-12.3.2-winx64\bin\mariadb-admin.exe -u root shutdown
+```
+
+Apagarlo así evita que las tablas queden dañadas.
+
+### 5. Elegir un cliente de base de datos
+
+Cada estudiante puede usar el cliente que prefiera. Todos se conectan con los mismos datos:
+
+| Parámetro | Valor |
+|---|---|
+| Host | `localhost` |
+| Puerto | `3306` |
+| Usuario | `root` |
+| Contraseña | *(vacía)* |
+| Base de datos | `proyecto4` |
+
+Opciones recomendadas:
+
+- **DBeaver Community:** multiplataforma. Elegir la conexión **MariaDB**. La primera vez descarga el driver automáticamente.
+- **HeidiSQL:** liviano. Tiene versión **portable**, útil sin permisos de administrador.
+- **Extensión de VS Code:** por ejemplo *Database Client* o *SQLTools* con el driver de MySQL/MariaDB.
+- **Cliente integrado de PyCharm:** panel *Database → + → Data Source → MariaDB*, según la edición de PyCharm.
+- **Consola incluida en el ZIP:** `bin\mariadb.exe -u root`.
 
 ---
 
@@ -291,7 +377,7 @@ pip install -r requirements.txt
 
 ### 4. Crear la base de datos en MariaDB
 
-Desde phpMyAdmin o la consola de MariaDB:
+Con el servidor `mariadbd` corriendo, desde tu cliente (DBeaver, HeidiSQL, VS Code, PyCharm) o la consola `bin\mariadb.exe -u root`:
 
 ```sql
 CREATE DATABASE proyecto4 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -519,7 +605,10 @@ curl -X POST http://127.0.0.1:8000/logout \
 |---|---|---|
 | `Error loading MySQLdb module` | Falta el conector o el venv no está activo | Activar el venv y `pip install -r requirements.txt` |
 | `No module named 'django'` | El venv no está activo | `venv\Scripts\Activate.ps1` |
-| `Can't connect to MySQL server on 'localhost'` | MariaDB apagado | Iniciar el servicio (XAMPP, etc.) |
+| `Can't connect to MySQL server on 'localhost'` | `mariadbd` no está corriendo | Levantarlo en una terminal y dejarla abierta |
+| `NotSupportedError: MariaDB 10.x or later is required (found 10.4.x)` | Se está usando el MariaDB de XAMPP | Usar el MariaDB ZIP portable (versión actual) |
+| `Bind on TCP/IP port ... Do you already have another server running on port: 3306?` | Otro servidor ocupa el puerto (por ejemplo, el MySQL de XAMPP) | Detener ese servidor antes de levantar `mariadbd` |
+| Las bases de datos desaparecen al reiniciar el equipo | La carpeta `data\` quedó en `C:` (Deep Freeze) | Ubicar MariaDB y su `data\` en `E:` |
 | `Unknown database 'proyecto4'` | La BD no existe | Crearla con `CREATE DATABASE` |
 | `no such table: authtoken_token` / tabla inexistente | Falta `authtoken` o migrar | Agregar a `INSTALLED_APPS` y ejecutar `migrate` |
 | `Authentication credentials were not provided.` | No se envió el token | Agregar header `Authorization: Token <clave>` |
